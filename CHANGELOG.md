@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2
+
+- Change: the setup wizard now shows a "Crossbag" heading and uses the
+  reader WebUI's own setting-row and button classes instead of a bundled
+  stylesheet, so it matches the other plugin cards.
+
 ## 0.1.1
 
 - Fix: declare password-grant authentication and the top-level token cache
