@@ -90,6 +90,7 @@
     return btoa(binary);
   }
   function buildConfig(values) {
+    let dir = normalizeWallabagDir(values.wallabagDir);
     return {
       server_url: normalizeServerUrl(values.serverUrl),
       client_id: values.clientId,
@@ -100,7 +101,9 @@
       // wizard stores the finished, encoded body for it to send verbatim.
       auth_body: buildTokenRequest(values).body,
       sync_limit: parseSyncLimit(values.syncLimit),
-      wallabag_dir: normalizeWallabagDir(values.wallabagDir),
+      wallabag_dir: dir,
+      // CrossPoint uses this literal config key for on-reader downloads.
+      dest_dir: dir,
       date_prefixed_filenames: values.datePrefixedFilenames === "true",
       // A form rendered before the checkbox existed omits the key; pruning is
       // the intended default, so only an explicit "off" turns it off.
@@ -240,7 +243,7 @@
     }
     let config = buildConfig(values), payload = encodeBase64Utf8(JSON.stringify(config));
     try {
-      await api.writeFile(pluginFilePath(api.dir, CONFIG_PATH), payload), setAlert(
+      await api.writeFile(pluginFilePath(api.dir, TOKEN_PATH), encodeBase64Utf8("{}")), await api.writeFile(pluginFilePath(api.dir, CONFIG_PATH), payload), setAlert(
         alert,
         "Credentials saved. Switch to your device to browse articles."
       );
@@ -489,7 +492,7 @@
       })).status })
     };
   }
-  var SYNC_STATE_PATH = "sync-state.json", CONFIG_PATH = "config.json", ENTRIES_PER_PAGE = 8, MIN_ENTRIES_PER_PAGE = 1;
+  var SYNC_STATE_PATH = "sync-state.json", CONFIG_PATH = "config.json", TOKEN_PATH = "token.json", ENTRIES_PER_PAGE = 8, MIN_ENTRIES_PER_PAGE = 1;
   function formatDatePrefix(createdAt) {
     return !/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?/.test(
       createdAt

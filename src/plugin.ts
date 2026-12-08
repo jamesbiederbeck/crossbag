@@ -197,6 +197,7 @@ export function encodeBase64Utf8(text: string): string {
 
 /** Map setup-wizard form values to the wallabag config file shape. */
 export function buildConfig(values: SetupFormValues): WallabagConfig {
+  const dir = normalizeWallabagDir(values.wallabagDir);
   return {
     server_url: normalizeServerUrl(values.serverUrl),
     client_id: values.clientId,
@@ -207,7 +208,9 @@ export function buildConfig(values: SetupFormValues): WallabagConfig {
     // wizard stores the finished, encoded body for it to send verbatim.
     auth_body: buildTokenRequest(values).body,
     sync_limit: parseSyncLimit(values.syncLimit),
-    wallabag_dir: normalizeWallabagDir(values.wallabagDir),
+    wallabag_dir: dir,
+    // CrossPoint uses this literal config key for on-reader downloads.
+    dest_dir: dir,
     date_prefixed_filenames: values.datePrefixedFilenames === 'true',
     // A form rendered before the checkbox existed omits the key; pruning is
     // the intended default, so only an explicit "off" turns it off.
@@ -423,6 +426,9 @@ async function saveConfig(
   const payload = encodeBase64Utf8(JSON.stringify(config));
 
   try {
+    // Invalidate the old cached token before changing credentials/server.
+    // Otherwise the reader could send a previous account's token to a new URL.
+    await api.writeFile(pluginFilePath(api.dir, TOKEN_PATH), encodeBase64Utf8('{}'));
     await api.writeFile(pluginFilePath(api.dir, CONFIG_PATH), payload);
     setAlert(
       alert,
@@ -1024,6 +1030,7 @@ export function buildSyncDeps(api: SyncDepsApi, fetchImpl: FetchLike): SyncDeps 
 
 const SYNC_STATE_PATH = 'sync-state.json';
 const CONFIG_PATH = 'config.json';
+const TOKEN_PATH = 'token.json';
 // The device relay buffers a whole reply in RAM and refuses anything over
 // 32 KB. A wallabag metadata entry carries URLs, annotations, tags and the
 // article's original HTTP headers, so 16 per page can overflow. The on-reader

@@ -99,6 +99,7 @@ describe('setup wizard config', () => {
       auth_body: buildTokenRequest(formValues).body,
       sync_limit: 50,
       wallabag_dir: '/Wallabag',
+      dest_dir: '/Wallabag',
       date_prefixed_filenames: false,
       prune_on_sync: true,
       sync_favourites: false,
@@ -257,10 +258,13 @@ describe('setup wizard form', () => {
     buttonByText(container, 'Save').click();
 
     await vi.waitFor(() => {
-      expect(api.writeFile).toHaveBeenCalledTimes(1);
+      expect(api.writeFile).toHaveBeenCalledTimes(2);
     });
 
-    const call = api.writeFile.mock.calls[0];
+    expect(api.writeFile.mock.calls[0]).toEqual([
+      `${PLUGIN_DIR}/token.json`, encodeBase64Utf8('{}'),
+    ]);
+    const call = api.writeFile.mock.calls[1];
     expect(call).toBeDefined();
     if (call === undefined) {
       throw new Error('writeFile was not called');
@@ -280,6 +284,7 @@ describe('setup wizard form', () => {
       auth_body: buildTokenRequest(formValues).body,
       sync_limit: 50,
       wallabag_dir: '/Wallabag',
+      dest_dir: '/Wallabag',
       date_prefixed_filenames: false,
       prune_on_sync: true,
       sync_favourites: false,
@@ -561,6 +566,7 @@ describe('article folder', () => {
     });
 
     expect(config.wallabag_dir).toBe('/Books/Articles');
+    expect(config.dest_dir).toBe(config.wallabag_dir);
   });
 
   it('falls back to /Wallabag for a legacy form without the field', () => {
@@ -570,6 +576,7 @@ describe('article folder', () => {
     const config = buildConfig(legacy as SetupFormValues);
 
     expect(config.wallabag_dir).toBe(DEFAULT_WALLABAG_DIR);
+    expect(config.dest_dir).toBe(DEFAULT_WALLABAG_DIR);
   });
 
   it('normalizes an empty, relative, root or traversal value to the default', () => {

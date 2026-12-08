@@ -189,7 +189,9 @@ reads the saved `config.json`; if it is missing, save your credentials first.
 on-reader catalog put EPUBs. It must be an absolute path on the card, such as
 `/Books` or `/Articles`, and the folder must already exist. Changing it
 downloads your articles again into the new folder; the old folder is left
-untouched, so delete it yourself when you no longer need it.
+untouched, so delete it yourself when you no longer need it. The wizard also
+writes the firmware's `dest_dir` override. If upgrading an older install with
+a custom article folder, reopen the wizard and Save once to populate it.
 
 **Date-prefixed filenames** (`date_prefixed_filenames`, off by default) makes
 Sync name each newly-downloaded EPUB `YYMMDD-title.epub`, using the article's
@@ -211,7 +213,8 @@ the toggle agree: while it is on, an archived favourite is kept; turn it off
 and the next Sync prunes archived favourites along with the rest.
 
 Your `config.json` is stored unencrypted on the SD card, including the client
-secret and your wallabag password. Treat the card as sensitive.
+secret and your wallabag password. The reader caches its access token in
+`token.json`; saving credentials clears that cache. Treat the card as sensitive.
 
 ### 6. Back to the reader
 
