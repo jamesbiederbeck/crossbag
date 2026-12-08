@@ -476,6 +476,9 @@ function summarize(result: SyncResult, lastLine?: string): string {
   if (result.pruned !== undefined) {
     summary += ` · ${result.pruned} pruned`;
   }
+  if (result.unfetchable > 0) {
+    summary += ` · ${result.unfetchable} left out (wallabag has no content)`;
+  }
 
   if (result.limitHit) {
     summary += ' — more unread articles remain.';
@@ -855,6 +858,8 @@ export interface SyncResult {
   pulled: number;
   failed: number;
   skipped: number;
+  /** Articles left out because wallabag could not fetch their content. */
+  unfetchable: number;
   reachedEnd: boolean;
   limitHit: boolean;
   interrupted: boolean;
@@ -1012,7 +1017,19 @@ interface SyncArticle {
   id: number;
   title: string;
   created_at: string;
+  /**
+   * The listing shows the signature of a failed content fetch: zero reading
+   * time and no HTTP status. Only a hint; `hasNoContent` confirms it.
+   */
+  maybeEmpty?: boolean;
 }
+
+/**
+ * The text wallabag stores as an article's content when it could not fetch the
+ * page ("wallabag can't retrieve contents for this article. Please
+ * troubleshoot this issue."). Exporting such an article yields a useless EPUB.
+ */
+const NO_CONTENT_MARKER = "can't retrieve contents for this article";
 
 /**
  * The `YYMMDD` prefix for an ISO timestamp's leading date, so a lexical sort
@@ -1147,7 +1164,7 @@ function parseEntriesPage(body: string): EntriesPage | undefined {
     if (!isRecord(item)) {
       return undefined;
     }
-    const { id, title, created_at } = item;
+    const { id, title, created_at, reading_time, http_status } = item;
     if (typeof id !== 'number' || !Number.isInteger(id)) {
       return undefined;
     }
@@ -1155,6 +1172,9 @@ function parseEntriesPage(body: string): EntriesPage | undefined {
       id,
       title: typeof title === 'string' ? title : '',
       created_at: typeof created_at === 'string' ? created_at : '',
+      maybeEmpty:
+        reading_time === 0 &&
+        (http_status === undefined || http_status === null || http_status === ''),
     });
   }
 
@@ -1163,6 +1183,37 @@ function parseEntriesPage(body: string): EntriesPage | undefined {
     page: typeof parsed.page === 'number' ? parsed.page : 1,
     pages: typeof parsed.pages === 'number' ? parsed.pages : 1,
   };
+}
+
+/**
+ * Whether wallabag holds only its "can't retrieve contents" placeholder for
+ * this article. Reads the single entry, which is small for such an article.
+ * Any failure answers false so a flaky check never hides a real article.
+ */
+async function hasNoContent(
+  deps: SyncDeps,
+  config: WallabagConfig,
+  authHeaders: Record<string, string>,
+  id: number,
+): Promise<boolean> {
+  try {
+    const response = await deps.relay(
+      'GET',
+      `${normalizeServerUrl(config.server_url)}/api/entries/${id}`,
+      authHeaders,
+    );
+    if (!isOk(response.status)) {
+      return false;
+    }
+    const parsed: unknown = JSON.parse(response.body);
+    return (
+      isRecord(parsed) &&
+      typeof parsed.content === 'string' &&
+      parsed.content.includes(NO_CONTENT_MARKER)
+    );
+  } catch {
+    return false;
+  }
 }
 
 interface EntriesWalk {
@@ -1631,6 +1682,7 @@ export async function runSync(
   let pulled = 0;
   let failed = 0;
   let skipped = 0;
+  let unfetchable = 0;
   let pruned: number | undefined;
   let listingReachedEnd: boolean;
   let limitHit = false;
@@ -1725,6 +1777,16 @@ export async function runSync(
         title: article.title,
       });
 
+      // Not recorded in the ledger: re-fetching the article in wallabag fixes
+      // it, and the next sync should then pick it up.
+      if (
+        article.maybeEmpty === true &&
+        (await hasNoContent(deps, config, authHeaders, article.id))
+      ) {
+        unfetchable += 1;
+        continue;
+      }
+
       const datePrefix = config.date_prefixed_filenames
         ? formatDatePrefix(article.created_at)
         : undefined;
@@ -1768,6 +1830,7 @@ export async function runSync(
     pulled,
     failed,
     skipped,
+    unfetchable,
     reachedEnd: listingReachedEnd && !interrupted && !limitHit,
     limitHit,
     interrupted,

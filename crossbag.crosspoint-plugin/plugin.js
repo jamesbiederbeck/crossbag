@@ -260,7 +260,7 @@
   }
   function summarize(result, lastLine) {
     let summary = `${result.pulled} pulled \xB7 ${result.failed} failed (retries next sync) \xB7 ${result.skipped} skipped (deleted server-side)`;
-    return result.pruned !== void 0 && (summary += ` \xB7 ${result.pruned} pruned`), result.limitHit && (summary += " \u2014 more unread articles remain."), result.interrupted && (summary += " \u2014 the sync did not reach the end of the list.", result.stopReason !== void 0 && (summary += ` Reason: ${result.stopReason}`), lastLine !== void 0 && (summary = `${lastLine} \u2014 ${summary}`)), summary;
+    return result.pruned !== void 0 && (summary += ` \xB7 ${result.pruned} pruned`), result.unfetchable > 0 && (summary += ` \xB7 ${result.unfetchable} left out (wallabag has no content)`), result.limitHit && (summary += " \u2014 more unread articles remain."), result.interrupted && (summary += " \u2014 the sync did not reach the end of the list.", result.stopReason !== void 0 && (summary += ` Reason: ${result.stopReason}`), lastLine !== void 0 && (summary = `${lastLine} \u2014 ${summary}`)), summary;
   }
   async function syncArticles(api, status, fetchImpl, button) {
     if (button.disabled)
@@ -466,7 +466,7 @@
       })).status })
     };
   }
-  var SYNC_STATE_PATH = "sync-state.json", CONFIG_PATH = "config.json", TOKEN_PATH = "token.json", ENTRIES_PER_PAGE = 8, MIN_ENTRIES_PER_PAGE = 1;
+  var SYNC_STATE_PATH = "sync-state.json", CONFIG_PATH = "config.json", TOKEN_PATH = "token.json", ENTRIES_PER_PAGE = 8, MIN_ENTRIES_PER_PAGE = 1, NO_CONTENT_MARKER = "can't retrieve contents for this article";
   function formatDatePrefix(createdAt) {
     return !/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?/.test(
       createdAt
@@ -544,13 +544,14 @@
     for (let item of rawItems) {
       if (!isRecord(item))
         return;
-      let { id, title, created_at } = item;
+      let { id, title, created_at, reading_time, http_status } = item;
       if (typeof id != "number" || !Number.isInteger(id))
         return;
       items.push({
         id,
         title: typeof title == "string" ? title : "",
-        created_at: typeof created_at == "string" ? created_at : ""
+        created_at: typeof created_at == "string" ? created_at : "",
+        maybeEmpty: reading_time === 0 && (http_status == null || http_status === "")
       });
     }
     return {
@@ -558,6 +559,21 @@
       page: typeof parsed.page == "number" ? parsed.page : 1,
       pages: typeof parsed.pages == "number" ? parsed.pages : 1
     };
+  }
+  async function hasNoContent(deps, config, authHeaders, id) {
+    try {
+      let response = await deps.relay(
+        "GET",
+        `${normalizeServerUrl(config.server_url)}/api/entries/${id}`,
+        authHeaders
+      );
+      if (!isOk(response.status))
+        return !1;
+      let parsed = JSON.parse(response.body);
+      return isRecord(parsed) && typeof parsed.content == "string" && parsed.content.includes(NO_CONTENT_MARKER);
+    } catch {
+      return !1;
+    }
   }
   async function walkEntries(deps, config, authHeaders, filter, onProgress) {
     let items = [], seen = /* @__PURE__ */ new Set(), page = 1, pageSize = ENTRIES_PER_PAGE;
@@ -775,7 +791,7 @@
         { cause: error }
       );
     }
-    let state = await loadSyncState(deps), sidecarIds = await readSidecarIds(deps, dir, files), nextState = { articles: { ...state.articles } }, limit = syncLimitOf(config), pulled = 0, failed = 0, skipped = 0, pruned, listingReachedEnd, limitHit = !1, interrupted, stopReason, record = (article, filename, status) => {
+    let state = await loadSyncState(deps), sidecarIds = await readSidecarIds(deps, dir, files), nextState = { articles: { ...state.articles } }, limit = syncLimitOf(config), pulled = 0, failed = 0, skipped = 0, unfetchable = 0, pruned, listingReachedEnd, limitHit = !1, interrupted, stopReason, record = (article, filename, status) => {
       nextState.articles[String(article.id)] = { filename, status };
     };
     try {
@@ -818,12 +834,15 @@
           limitHit = !0;
           break;
         }
-        onProgress?.({
+        if (onProgress?.({
           phase: "downloading",
           index: i + 1,
           total: candidates.length,
           title: article.title
-        });
+        }), article.maybeEmpty === !0 && await hasNoContent(deps, config, authHeaders, article.id)) {
+          unfetchable += 1;
+          continue;
+        }
         let datePrefix = config.date_prefixed_filenames ? formatDatePrefix(article.created_at) : void 0, filename = chooseFilename(
           article.title,
           article.id,
@@ -850,6 +869,7 @@
       pulled,
       failed,
       skipped,
+      unfetchable,
       reachedEnd: listingReachedEnd && !interrupted && !limitHit,
       limitHit,
       interrupted,

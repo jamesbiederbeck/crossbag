@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.3
+
+- Feature: Sync leaves out articles wallabag could not fetch (the stored
+  content is "wallabag can't retrieve contents for this article"). They are
+  spotted by a zero reading time and no HTTP status in the listing, then
+  confirmed with one small read of the entry. They do not use up the batch,
+  are not recorded, and are picked up once the article is re-fetched in
+  wallabag; the summary reports how many were left out.
+
 ## 0.1.2
 
 - Change: the setup wizard now shows a "Crossbag" heading and uses the

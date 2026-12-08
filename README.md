@@ -237,6 +237,11 @@ re-downloads an article if its EPUB was deleted. Per-article failures do not
 stop the batch; retryable failures are tried again next sync, while articles
 deleted server-side are recorded as skipped forever.
 
+Sync leaves out articles wallabag could not fetch (the stored content is
+"wallabag can't retrieve contents for this article"). They would only produce
+an empty EPUB. They do not use up the batch and are counted in the summary;
+re-fetch the article in wallabag and the next Sync picks it up.
+
 Before pulling, Sync prunes: each article crossbag previously downloaded is
 checked against wallabag, and an archived or deleted one has its EPUB and
 sidecar removed from the article folder. An archived favourite is kept while
