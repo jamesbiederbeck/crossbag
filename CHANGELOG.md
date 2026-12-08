@@ -1,12 +1,14 @@
 # Changelog
 
-## 0.1.0
+## 0.1.1
 
 - Fix: declare password-grant authentication and the top-level token cache
   in the on-reader manifest; invalidate cached tokens on credential changes.
 - Fix: use a literal catalog destination and the firmware's `dest_dir`
   config override instead of an unsupported path template. Re-save existing
   custom article folders once after upgrading.
+
+## 0.1.0
 
 - Initial release: setup wizard, on-reader catalog, and EPUB download.
 - Feature: configurable **Article folder** (`wallabag_dir`, default
